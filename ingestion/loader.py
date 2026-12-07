@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 def compute_text_hash(docs: list[Document]) -> str:
     joined = "\n".join(d.page_content for d in docs)
-    return hashlib.sha256(joined.encode())
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 @retry(
     stop=stop_after_attempt(3),
@@ -40,13 +40,13 @@ def load_pdf(source: str | Path, user_agent: str)-> list[Document]:
         valid_docs.append(doc)
 
     if not valid_docs:
-        logger.warning("No extractable text found in the pdf", source_str) 
+        logger.warning("No extractable text found in the pdf: %s", source_str)
         return []
 
     doc_hash = compute_text_hash(valid_docs)
     for doc in valid_docs:
-        doc.metadata["content_hash"] = doc_hash
+        doc.metadata["doc_hash"] = doc_hash
 
-    logger.info("Loader %d non-empty pages from %s", len(valid_docs), source_str)
+    logger.info("Loaded %d non-empty pages from %s", len(valid_docs), source_str)
 
     return valid_docs

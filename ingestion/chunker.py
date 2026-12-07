@@ -39,16 +39,16 @@ def split_documents(
         page = chunk.metadata.get("page", 0)
         start_index = chunk.metadata.get("start_index", 0)
 
-        chunk_id = make_chunk_id(source, page, start_index, idx)
-        chunk.metadata["chunk_index"] = chunk_id
+        chunk.id = make_chunk_id(source, page, start_index, idx)
+        chunk.metadata["chunk_index"] = idx
         chunk.metadata["ingested_at"] = ingested_at
 
-        if not namespace:
+        if namespace:
             chunk.metadata["namespace"] = namespace
         cleaned_chunks.append(chunk)
 
-        logger.info(""" split %d pages into %d chunks """, len(docs), len(cleaned_chunks))
+    logger.info("Split %d pages into %d chunks", len(docs), len(cleaned_chunks))
 
-        return cleaned_chunks
+    return cleaned_chunks
 
     
