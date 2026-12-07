@@ -1,5 +1,17 @@
 services:
-  vector-db:
-    image: qdrant/qdrant
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
     ports:
-      - "6333:6333"
+      - "6333:6333" # REST API & Web Dashboard
+      - "6334:6334" # gRPC API (faster for high-throughput Python/Rust clients)
+    volumes:
+      # Named volume for persistent vectors, payloads, and snapshots
+      - qdrant_storage:/qdrant/storage
+      # Optional: Mount a custom config file if needed
+      # - ./production.yaml:/qdrant/config/production.yaml
+
+volumes:
+  qdrant_storage:
+    name: qdrant_storage
