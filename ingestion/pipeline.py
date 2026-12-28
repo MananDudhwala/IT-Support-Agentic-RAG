@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from ingestion.vector_store import upsert_chunks
 from ingestion.chunker import split_documents
 from ingestion.loader import load_pdf
@@ -7,8 +9,34 @@ import time
 import typer
 
 
-
 app = typer.Typer(help="Production ingestion CLI for Qdrant")
+
+
+def ingest_source(
+    source: str | Path,
+    settings: IngestionSettings,
+    namespace: str | None = None,
+    source_name: str | None = None,
+    force_reingest: bool = False,
+) -> int:
+    """Load, chunk, and upsert a single PDF source into Qdrant."""
+    docs = load_pdf(
+        source,
+        user_agent=settings.request_user_agent,
+        source_name=source_name,
+    )
+    chunks = split_documents(
+        docs,
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+        namespace=namespace,
+    )
+    return upsert_chunks(
+        settings,
+        chunks,
+        replace_existing_source=True,
+        force_reingest=force_reingest,
+    )
 
 
 def ingest_sources(
@@ -23,14 +51,7 @@ def ingest_sources(
     for source in sources:
         started = time.perf_counter()
         try:
-            docs = load_pdf(source, user_agent=settings.request_user_agent)
-            chunks = split_documents(
-                docs,
-                chunk_size=settings.chunk_size,
-                chunk_overlap=settings.chunk_overlap,
-                namespace=namespace,
-            )
-            count = upsert_chunks(settings, chunks, replace_existing_source=True)
+            count = ingest_source(source, settings, namespace=namespace)
             total_chunks += count
             logger.info(
                 "Completed %s (%d chunks in %.2fs)",

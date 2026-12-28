@@ -9,6 +9,7 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 pypdf==7.3.0
 python-dotenv==1.2.4
+python-multipart==0.0.37
 qdrant-client==1.15.1
 tavily-python==0.8.5
 tenacity==9.2.1

@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from langchain_qdrant import QdrantVectorStore
@@ -176,3 +177,97 @@ def get_retriever_store(settings: IngestionSettings) -> QdrantVectorStore:
         api_key=settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None,
         prefer_grpc=settings.qdrant_prefer_grpc,
     )
+
+
+def list_indexed_sources(
+    settings: IngestionSettings,
+    namespace: str | None = None,
+) -> list[dict[str, Any]]:
+    """List distinct indexed sources in Qdrant with chunk counts and timestamps."""
+    client = build_qdrant_client(settings)
+    if not client.collection_exists(settings.qdrant_collection_name):
+        return []
+
+    scroll_filter = None
+    if namespace:
+        scroll_filter = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="metadata.namespace",
+                    match=models.MatchValue(value=namespace),
+                )
+            ]
+        )
+
+    grouped: dict[tuple[str, str | None], dict[str, Any]] = {}
+    offset = None
+    while True:
+        records, offset = client.scroll(
+            collection_name=settings.qdrant_collection_name,
+            scroll_filter=scroll_filter,
+            limit=256,
+            offset=offset,
+            with_payload=["metadata.source", "metadata.namespace", "metadata.ingested_at"],
+            with_vectors=False,
+        )
+        for rec in records:
+            meta = (rec.payload or {}).get("metadata") or {}
+            src = str(meta.get("source") or "unknown")
+            ns = meta.get("namespace")
+            ingested_at = meta.get("ingested_at") or ""
+            key = (src, ns)
+            if key not in grouped:
+                grouped[key] = {
+                    "source": src,
+                    "namespace": ns,
+                    "chunk_count": 0,
+                    "ingested_at": ingested_at,
+                }
+            grouped[key]["chunk_count"] += 1
+            if ingested_at > grouped[key]["ingested_at"]:
+                grouped[key]["ingested_at"] = ingested_at
+
+        if offset is None:
+            break
+
+    return sorted(
+        grouped.values(),
+        key=lambda item: item["ingested_at"],
+        reverse=True,
+    )
+
+
+def delete_indexed_source(
+    settings: IngestionSettings,
+    source: str | None = None,
+    namespace: str | None = None,
+) -> bool:
+    """Delete indexed chunks matching source and/or namespace from Qdrant."""
+    if not source and not namespace:
+        raise ValueError("Provide at least one of `source` or `namespace` to delete.")
+
+    client = build_qdrant_client(settings)
+    if not client.collection_exists(settings.qdrant_collection_name):
+        return False
+
+    conditions: list[models.Condition] = []
+    if source:
+        conditions.append(
+            models.FieldCondition(
+                key="metadata.source",
+                match=models.MatchValue(value=source),
+            )
+        )
+    if namespace:
+        conditions.append(
+            models.FieldCondition(
+                key="metadata.namespace",
+                match=models.MatchValue(value=namespace),
+            )
+        )
+
+    client.delete(
+        collection_name=settings.qdrant_collection_name,
+        points_selector=models.FilterSelector(filter=models.Filter(must=conditions)),
+    )
+    return True

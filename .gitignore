@@ -24,3 +24,7 @@ qdrant_storage/
 .DS_Store
 .vscode/
 .idea/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/

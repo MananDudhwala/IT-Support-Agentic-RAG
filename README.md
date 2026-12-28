@@ -32,7 +32,11 @@ User Query
   - `web_search.py` — Retried Tavily fallback returning normalized `Document` objects
   - `graph.py` — Compiled LangGraph `StateGraph` (`retrieve` → `grade` → `web_search` / `generate`)
 - `api/`
-  - `main.py` — FastAPI service exposing `/health`, `/ingest`, and `/chat/stream` (SSE)
+  - `main.py` — FastAPI service exposing `/health`, `/documents`, `/ingest`, `/ingest/upload`, `/ingest/sample`, and `/chat/stream` (SSE)
+- `frontend/`
+  - React + TypeScript + Vite UI with drag-and-drop PDF upload, sample IT policy loader, indexed policy manager, live agent stage bar, and SSE Markdown streaming
+- `examples/`
+  - `Sample_IT_Security_Policy.pdf` — Sample 2-page enterprise IT policy PDF for quick demos
 - `docker-compose.yml` — Persistent Qdrant container (`qdrant_storage` volume, REST `6333`, gRPC `6334`)
 
 ## Setup
@@ -76,14 +80,15 @@ User Query
 ./venv/bin/python -m agent.graph "How does the Node.js event loop work?"
 ```
 
-### 3. Start the FastAPI SSE Server
+### 3. Start the Backend + Demo UI
+In terminal 1 (FastAPI SSE backend):
 ```bash
 ./venv/bin/uvicorn api.main:app --reload --port 8000
 ```
 
-Stream a response via SSE:
+In terminal 2 (React + TypeScript UI):
 ```bash
-curl -N -X POST http://localhost:8000/chat/stream \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How does the Node.js event loop work?"}'
+npm --prefix frontend install
+npm --prefix frontend run dev
 ```
+Open `http://localhost:5173`, upload your IT policy PDF (or click **Load Sample Enterprise IT Policy**), and start asking questions!
