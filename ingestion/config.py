@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,5 +31,21 @@ class IngestionSettings(BaseSettings):
     chunk_overlap: int = 200
     request_user_agent: str = "IT-Support-RAG-Ingestor/1.0"
     log_level: str = "INFO"
+
+    #Retrieval
+    retrieval_k: int = 4
+    retrieval_search_type: Literal["similarity", "mmr", "similarity_score_threshold"] = "similarity"
+    retrieval_score_threshold: float | None = None
+
+    #LLM Grading & Answer Generation
+    grader_model: str = "gpt-4o-mini"
+    answer_model: str = "gpt-4o-mini"
+    grader_score_threshold: float = 0.6
+    min_relevant_chunks: int = 1
+
+    #Tavily Web Fallback
+    tavily_api_key: SecretStr | None = None
+    tavily_max_results: int = 5
+    tavily_search_depth: Literal["basic", "advanced"] = "basic"
 
 
