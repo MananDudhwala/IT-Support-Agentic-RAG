@@ -82,10 +82,16 @@ def grade_documents(
     rejected_docs: list[Document] = []
     scores: list[float] = []
 
-    for idx, doc in enumerate(docs, start=1):
-        grade: ChunkGrade = grader_chain.invoke(
-            {"query": query, "idx": idx, "chunk": doc.page_content}
-        )
+    inputs = [
+        {"query": query, "idx": idx, "chunk": doc.page_content}
+        for idx, doc in enumerate(docs, start=1)
+    ]
+    grades: list[ChunkGrade] = grader_chain.batch(
+        inputs,
+        config={"max_concurrency": 4},
+    )
+
+    for doc, grade in zip(docs, grades, strict=True):
         score = max(0.0, min(1.0, float(grade.score)))
         scores.append(score)
 

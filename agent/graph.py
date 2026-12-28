@@ -61,6 +61,7 @@ def build_graph(settings: IngestionSettings | None = None):
         model=cfg.answer_model,
         api_key=cfg.openai_api_key.get_secret_value(),
         temperature=0.2,
+        streaming=True,
         max_retries=cfg.embedding_max_retries,
         timeout=cfg.embedding_timeout_seconds,
     )

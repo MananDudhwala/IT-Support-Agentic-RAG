@@ -75,6 +75,32 @@ def delete_source_points(client: QdrantClient, collection_name: str, source: str
     )
 
 
+def source_hash_exists(
+    client: QdrantClient,
+    collection_name: str,
+    source: str,
+    doc_hash: str,
+) -> bool:
+    """Return True if chunks for this exact (source, doc_hash) are already indexed."""
+    result = client.count(
+        collection_name=collection_name,
+        count_filter=models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="metadata.source",
+                    match=models.MatchValue(value=source),
+                ),
+                models.FieldCondition(
+                    key="metadata.doc_hash",
+                    match=models.MatchValue(value=doc_hash),
+                ),
+            ]
+        ),
+        exact=False,
+    )
+    return result.count > 0
+
+
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=10),
@@ -84,6 +110,7 @@ def upsert_chunks(
     settings: IngestionSettings,
     chunks: list[Document],
     replace_existing_source: bool = True,
+    force_reingest: bool = False,
 ) -> int:
     if not chunks:
         return 0
@@ -95,8 +122,33 @@ def upsert_chunks(
     vector_size = settings.embedding_dimensions or len(embeddings.embed_query("dimension probe"))
     ensure_collection(client, settings.qdrant_collection_name, vector_size)
 
+    chunks_to_upsert = chunks
+    if not force_reingest:
+        unchanged_sources: set[str] = set()
+        seen_pairs = {
+            (str(c.metadata["source"]), str(c.metadata["doc_hash"]))
+            for c in chunks
+            if "source" in c.metadata and "doc_hash" in c.metadata
+        }
+        for source, doc_hash in seen_pairs:
+            if source_hash_exists(client, settings.qdrant_collection_name, source, doc_hash):
+                unchanged_sources.add(source)
+
+        if unchanged_sources:
+            logger.info(
+                "Skipping %d unchanged source(s): %s",
+                len(unchanged_sources),
+                sorted(unchanged_sources),
+            )
+            chunks_to_upsert = [
+                c for c in chunks if str(c.metadata.get("source")) not in unchanged_sources
+            ]
+
+    if not chunks_to_upsert:
+        return 0
+
     if replace_existing_source:
-        sources = {str(c.metadata["source"]) for c in chunks if "source" in c.metadata}
+        sources = {str(c.metadata["source"]) for c in chunks_to_upsert if "source" in c.metadata}
         for source in sources:
             delete_source_points(client, settings.qdrant_collection_name, source)
 
@@ -105,14 +157,14 @@ def upsert_chunks(
         collection_name=settings.qdrant_collection_name,
         embedding=embeddings,
     )
-    ids = [c.id for c in chunks]
+    ids = [c.id for c in chunks_to_upsert]
     vector_store.add_documents(
-        documents=chunks,
+        documents=chunks_to_upsert,
         ids=ids,
         batch_size=settings.qdrant_upsert_batch_size,
     )
-    logger.info("Upserted %d chunks into '%s'", len(chunks), settings.qdrant_collection_name)
-    return len(chunks)
+    logger.info("Upserted %d chunks into '%s'", len(chunks_to_upsert), settings.qdrant_collection_name)
+    return len(chunks_to_upsert)
 
 
 def get_retriever_store(settings: IngestionSettings) -> QdrantVectorStore:

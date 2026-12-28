@@ -7,7 +7,7 @@ from langchain_core.vectorstores import VectorStoreRetriever
 from qdrant_client.http import models
 
 from ingestion.config import IngestionSettings
-from ingestion.vector_store import get_retriever_store
+from ingestion.vector_store import build_qdrant_client, get_retriever_store
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,14 @@ def retrieve_with_scores(
         score_threshold if score_threshold is not None else cfg.retrieval_score_threshold
     )
     qdrant_filter = build_qdrant_filter(namespace=namespace, source=source)
+
+    client = build_qdrant_client(cfg)
+    if not client.collection_exists(cfg.qdrant_collection_name):
+        logger.warning(
+            "Qdrant collection '%s' does not exist yet; returning empty results.",
+            cfg.qdrant_collection_name,
+        )
+        return []
 
     store = get_retriever_store(cfg)
     results = store.similarity_search_with_relevance_scores(
